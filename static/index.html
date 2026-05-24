@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>太乙AGI隐私计算原型 - Ψ-Δ-TEE混合架构</title>
+<style>
+:root {
+  --bg-primary: #0a0e17;
+  --bg-secondary: #111827;
+  --bg-card: #1a2332;
+  --bg-input: #0d1525;
+  --border-color: #1e3a5f;
+  --accent-psi: #00d4ff;
+  --accent-delta: #ff6b35;
+  --accent-tee: #a855f7;
+  --accent-hybrid: #10b981;
+  --accent-kappa: #f59e0b;
+  --accent-sigma: #ec4899;
+  --text-primary: #e2e8f0;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --success: #22c55e;
+  --error: #ef4444;
+  --warning: #f59e0b;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: var(--bg-primary); color: var(--text-primary); min-height: 100vh; display: flex; }
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg-secondary); }
+::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 3px; }
+
+/* 侧边导航 */
+.sidebar { width: 220px; background: var(--bg-secondary); border-right: 1px solid var(--border-color); display: flex; flex-direction: column; position: fixed; height: 100vh; z-index: 10; }
+.sidebar-header { padding: 20px 16px; border-bottom: 1px solid var(--border-color); }
+.sidebar-header h1 { font-size: 16px; font-weight: 700; color: var(--accent-hybrid); }
+.sidebar-header p { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+.nav-section { padding: 12px 0; flex: 1; overflow-y: auto; }
+.nav-section-title { font-size: 10px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; padding: 8px 16px; }
+.nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 16px; cursor: pointer; transition: all 0.2s; border-left: 3px solid transparent; font-size: 13px; color: var(--text-secondary); }
+.nav-item:hover { background: rgba(255,255,255,0.03); color: var(--text-primary); }
+.nav-item.active { background: rgba(255,255,255,0.05); color: var(--text-primary); border-left-color: var(--accent-hybrid); }
+.nav-item .icon { width: 18px; text-align: center; font-size: 14px; }
+.nav-item.psi .icon { color: var(--accent-psi); }
+.nav-item.delta .icon { color: var(--accent-delta); }
+.nav-item.tee .icon { color: var(--accent-tee); }
+.nav-item.hybrid .icon { color: var(--accent-hybrid); }
+.nav-item.benchmark .icon { color: var(--warning); }
+.nav-item.boundary .icon { color: var(--accent-sigma); }
+
+/* 主内容区 */
+.main { margin-left: 220px; flex: 1; padding: 24px; min-height: 100vh; }
+.page { display: none; }
+.page.active { display: block; }
+
+/* 通用组件 */
+.card { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+.card-title { font-size: 14px; font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+.card-title .dot { width: 8px; height: 8px; border-radius: 50%; }
+.btn { padding: 8px 20px; border-radius: 8px; border: none; cursor: pointer; font-size: 13px; font-weight: 500; transition: all 0.2s; }
+.btn-primary { background: var(--accent-hybrid); color: #000; }
+.btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+.btn-secondary { background: rgba(255,255,255,0.08); color: var(--text-primary); border: 1px solid var(--border-color); }
+.btn-secondary:hover { background: rgba(255,255,255,0.12); }
+textarea, input, select { background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 14px; color: var(--text-primary); font-size: 13px; width: 100%; outline: none; transition: border-color 0.2s; }
+textarea:focus, input:focus, select:focus { border-color: var(--accent-hybrid); }
+textarea { resize: vertical; min-height: 80px; font-family: inherit; }
+label { display: block; font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; font-weight: 500; }
+.input-group { margin-bottom: 14px; }
+.row { display: flex; gap: 16px; }
+.col { flex: 1; }
+
+/* 结果区 */
+.result-box { background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 8px; padding: 14px; font-family: 'Consolas', 'Courier New', monospace; font-size: 12px; line-height: 1.6; white-space: pre-wrap; word-break: break-all; max-height: 300px; overflow-y: auto; }
+.tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 500; }
+.tag-psi { background: rgba(0,212,255,0.15); color: var(--accent-psi); }
+.tag-delta { background: rgba(255,107,53,0.15); color: var(--accent-delta); }
+.tag-tee { background: rgba(168,85,247,0.15); color: var(--accent-tee); }
+.tag-hybrid { background: rgba(16,185,129,0.15); color: var(--accent-hybrid); }
+
+/* 统计指标 */
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.stat-card { background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 10px; padding: 14px; text-align: center; }
+.stat-value { font-size: 24px; font-weight: 700; }
+.stat-label { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+
+/* 数据流图 */
+.flow-diagram { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 16px; background: var(--bg-primary); border-radius: 10px; margin-bottom: 16px; }
+.flow-step { padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.flow-arrow { color: var(--text-muted); font-size: 16px; }
+.flow-psi { background: rgba(0,212,255,0.12); color: var(--accent-psi); border: 1px solid rgba(0,212,255,0.3); }
+.flow-delta { background: rgba(255,107,53,0.12); color: var(--accent-delta); border: 1px solid rgba(255,107,53,0.3); }
+.flow-tee { background: rgba(168,85,247,0.12); color: var(--accent-tee); border: 1px solid rgba(168,85,247,0.3); }
+.flow-output { background: rgba(16,185,129,0.12); color: var(--accent-hybrid); border: 1px solid rgba(16,185,129,0.3); }
+
+/* 对比实验表格 */
+.compare-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.compare-table th, .compare-table td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--border-color); }
+.compare-table th { color: var(--text-muted); font-weight: 500; font-size: 11px; text-transform: uppercase; }
+.compare-table td.fhe { color: var(--error); }
+.compare-table td.hybrid { color: var(--success); font-weight: 600; }
+
+/* 进度条 */
+.progress-bar { height: 8px; background: var(--bg-primary); border-radius: 4px; overflow: hidden; margin-top: 6px; }
+.progress-fill { height: 100%; border-radius: 4px; transition: width 0.5s ease; }
+
+/* 日志 */
+.log-entry { padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.03); font-size: 12px; display: flex; gap: 10px; }
+.log-time { color: var(--text-muted); min-width: 70px; }
+.log-level { min-width: 50px; font-weight: 600; }
+.log-level.info { color: var(--accent-psi); }
+.log-level.warning { color: var(--warning); }
+.log-level.error { color: var(--error); }
+
+/* 仪表盘 */
+.gauge { width: 160px; height: 80px; position: relative; margin: 0 auto; }
+.gauge svg { width: 100%; height: 100%; }
+
+/* 动画 */
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+.pulse { animation: pulse 2s infinite; }
+
+/* 响应式 */
+@media (max-width: 768px) {
+  .sidebar { width: 60px; }
+  .sidebar-header h1, .sidebar-header p, .nav-item span { display: none; }
+  .main { margin-left: 60px; }
+  .row { flex-direction: column; }
+}
+
+.page-title { font-size: 22px; font-weight: 700; margin-bottom: 20px; }
+.page-subtitle { font-size: 13px; color: var(--text-secondary); margin-top: -14px; margin-bottom: 20px; }
+
+.highlight-psi { color: var(--accent-psi); }
+.highlight-delta { color: var(--accent-delta); }
+.highlight-tee { color: var(--accent-tee); }
+.highlight-hybrid { color: var(--accent-hybrid); }
+
+/* 图表容器 */
+.chart-container { position: relative; height: 240px; margin-top: 10px; }
+canvas { max-width: 100%; }
+</style>
+</head>
+<body>
+
+<!-- 侧边导航 -->
+<div class="sidebar">
+  <div class="sidebar-header">
+    <h1>太乙·隐私计算</h1>
+    <p>Ψ-Δ-TEE 混合架构</p>
+  </div>
+  <div class="nav-section">
+    <div class="nav-section-title">核心算子</div>
+    <div class="nav-item psi active" onclick="showPage('psi')">
+      <div class="icon">Ψ</div><span>信息分流器</span>
+    </div>
+    <div class="nav-item delta" onclick="showPage('delta')">
+      <div class="icon">Δ</div><span>动态扰动器</span>
+    </div>
+    <div class="nav-item tee" onclick="showPage('tee')">
+      <div class="icon">⬡</div><span>TEE飞地</span>
+    </div>
+    <div class="nav-section-title">系统架构</div>
+    <div class="nav-item hybrid" onclick="showPage('hybrid')">
+      <div class="icon">◈</div><span>混合架构</span>
+    </div>
+    <div class="nav-item benchmark" onclick="showPage('benchmark')">
+      <div class="icon">⚡</div><span>能效对比</span>
+    </div>
+    <div class="nav-item boundary" onclick="showPage('boundary')">
+      <div class="icon">◎</div><span>边界监控</span>
+    </div>
+  </div>
+  <div style="padding:12px 16px;border-top:1px solid var(--border-color);">
+    <div style="font-size:10px;color:var(--text-muted);">基于太一万有理论 (T-ToE)</div>
+  </div>
+</div>
+
+<!-- 主内容区 -->
+<div class="main">
+
+  <!-- Ψ 信息分流器页面 -->
+  <div id="page-psi" class="page active">
+    <div class="page-title"><span class="highlight-psi">Ψ</span> 信息分流算子</div>
+    <div class="page-subtitle">基于最小作用量原理，将信息流语义拆分为基底信息（明文）和核心隐私（隔离）</div>
+
+    <div class="row">
+      <div class="col">
+        <div class="card">
+          <div class="card-title"><div class="dot" style="background:var(--accent-psi)"></div>输入文本</div>
+          <div class="input-group">
+            <textarea id="psi-input" rows="5" placeholder="输入待分流的文本，例如：患者张三，男，45岁，身份证号320106197801234567，手机号13812345678。CT检查报告：双肺可见多发磨玻璃影。">患者张三，男，45岁，身份证号320106197801234567，手机号13812345678。CT检查报告：双肺可见多发磨玻璃影，考虑COVID-19肺炎可能。血氧饱和度92%，体温37.8°C。</textarea>
+          </div>
+          <div class="input-group">
+            <label>敏感度阈值 θ（0=最严格，1=最宽松）</label>
+            <input type="range" id="psi-theta" min="0" max="1" step="0.05" value="0.5" oninput="document.getElementById('psi-theta-val').textContent=this.value">
+            <span id="psi-theta-val" style="font-size:12px;color:var(--accent-psi);">0.5</span>
+          </div>
+          <button class="btn btn-primary" onclick="runPsiSplit()">Ψ 分流</button>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card">
+          <div class="card-title"><div class="dot" style="background:var(--accent-psi)"></div>分流结果</div>
+          <div class="stats-grid" id="psi-stats">
+            <div class="stat-card"><div class="stat-value" style="color:var(--accent-psi)" id="psi-sub-ratio">-</div><div class="stat-label">基底占比</div></div>
+            <div class="stat-card"><div class="stat-value" style="color:var(--accent-delta)" id="psi-core-ratio">-</div><div class="stat-label">核心占比</div></div>
+            <div class="stat-card"><div class="stat-value" style="color:var(--accent-hybrid)" id="psi-time">-</div><div class="stat-label">耗时(ms)</div></div>
+          </div>
+          <div class="input-group">
+            <label>基底信息（明文可处理）</label>
+            <div class="result-box" id="psi-substrate" style="border-color:rgba(0,212,255,0.3);">等待输入...</div>
+          </div>
+          <div class="input-group">
+            <label>核心隐私（需隔离/加密）</label>
+            <div class="result-box" id="psi-core" style="border-color:rgba(255,107,53,0.3);">等待输入...</div>
+          </div>
+          <div class="input-group">
+            <label>匹配详情</label>
+            <div class="result-box" id="psi-matches" style="max-height:150px;">等待输入...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Δ 动态扰动器页面 -->
+  <div id="page-delta" class="page">
+    <div class="page-title"><span class="highlight-delta">Δ</span> 动态扰动算子</div>
+    <div class="page-subtitle">自适应差分隐私，根据边界耦合系数κ动态注入最小必要噪声</div>
+
+    <div class="row">
+      <div class="col">
+        <div class="card">
+          <div class="card-title"><div class="dot" style="background:var(--accent-delta)"></div>扰动参数</div>
+          <div class="input-group">
+            <label>输入数据</label>
+            <textarea id="delta-input" rows="3" placeholder="输入文本或数值">血氧饱和度92%，体温37.8°C，白细胞计数3.5×10⁹/L</textarea>
+          </div>
+          <div class="row">
+            <div class="col">
+              <div class="input-group">
+                <label>数据类型</label>
+                <select id="delta-type"><option value="text">文本</option><option value="numeric">数值</option></select>
+              </div>
+            </div>
+            <div class="col">
+              <div class="input-group">
+                <label>噪声类型</label>
+                <select id="delta-noise"><option value="laplace">Laplace</option><option value="gaussian">高斯</option></select>
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="col">
+              <div class="input-group">
+                <label>隐私预算 ε</label>
+                <input type="number" id="delta-epsilon" value="1.0" step="0.1" min="0.1" max="10">
+              </div>
+            </div>
+            <div class="col">
+              <div class="input-group">
+                <label>边界耦合系数 κ</label>
+                <input type="number" id="delta-kappa" value="0.5" step="0.05" min="0" max="1">
+              </div>
+            </div>
+          </div>
+          <button class="btn btn-primary" onclick="runDeltaPerturb()">Δ 扰动</button>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card">
+          <div class="card-title"><div class="dot" style="background:var(--accent-delta)"></div>扰动结果</div>
+          <div class="stats-grid" id="delta-stats">
+            <div class="stat-card"><div class="stat-value" style="color:var(--accent-delta)" id="delta-noise-level">-</div><div class="stat-label">噪声强度</div></div>
+            <div class="stat-card"><div class="stat-value" style="color:var(--accent-psi)" id="delta-scale">-</div><div class="stat-label">噪声尺度</div></div>
+            <div class="stat-card"><div class="stat-value" style="color:var(--accent-hybrid)" id="delta-budget-left">-</div><div class="stat-label">剩余预算</div></div>
+          </div>
+          <div class="input-group">
+            <label>原始数据</label>
+            <div class="result-box" id="delta-original" style="border-color:rgba(255,107,53,0.3);">等待输入...</div>
+          </div>
+          <div class="input-group">
+            <label>扰动后数据</label>
+            <div class="result-box" id="delta-perturbed" style="border-color:var(--accent-hybrid);">等待输入...</div>
+          </div>
+          <div id="delta-budget-bar" style="margin-top:12px;">
+            <label>隐私预算消耗</label>
+            <div class="progress-bar"><div class="progress-fill" id="delta-budget-fill" style="width:0%;background:var(--accent-delta);"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TEE飞地页面 -->
+  <div id="page-tee" class="page">
+    <div class="page-title"><span class="highlight-tee">TEE</span> 可信执行环境</div>
+    <div class="page-subtitle">模拟硬件级隔离的飞地执行环境，在低维物理空间构建高维安全子空间</div>
+
+    <div class="row">
+      <div class="col">
+        <div class="card">
+          <div class="card-title"><div class="dot" style="background:var(--accent-tee)"></div>飞地执行</div>
+          <div class="input-group">
+            <label>输入数据 (JSON)</label>
+            <textarea id="tee-input" rows="5">{"patient_id": "P001", "diagnosis": "COVID-19", "temperature": 37.8, "spo2": 92, "_internal_note": "需隔离"}</textarea>
+          </div>
+          <div class="input-group">
+            <label>计算类型</label>
+            <select id="tee-computation"><option value="filter">过滤敏感字段</option><option value="hash">数据哈希</option><option value="aggregate">数值聚合</option><option value="transform">数据变换</option></select>
+          </div>
+          <button class="btn btn-primary" onclick="runTEEExecute()">TEE 执行</button>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card">
+          <div class="card-title"><div class="dot" style="background:var(--accent-tee)"></div>执行结果</div>
+          <div class="input-group">
+            <label>计算结果</label>
+            <div class="result-box" id="tee-result" style="border-color:rgba(168,85,247,0.3);">等待执行...</div>
+          </div>
+          <div class="input-group">
+            <label>度量报告 (Attestation)</label>
+            <div class="result-box" id="tee-attestation" style="border-color:rgba(168,85,247,0.2);max-height:180px;">等待执行...</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title"><div class="dot" style="background:var(--accent-tee)"></div>安全日志</div>
+          <div id="tee-logs" style="max-height:200px;overflow-y:auto;">
+            <div style="color:var(--text-muted);font-size:12px;">等待执行...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 混合架构页面 -->
+  <div id="page-hybrid" class="page">
+    <div class="page-title"><span class="highlight-hybrid">Ψ-Δ-TEE</span> 混合架构</div>
+    <div class="page-subtitle">完整数据流：Ψ分流 → 基底Δ轻扰动 + 核心TEE→Δ强扰动 → 合并输出</div>
+
+    <div class="card">
+      <div class="card-title"><div class="dot" style="background:var(--accent-hybrid)"></div>数据流</div>
+      <div class="flow-diagram">
+        <div class="flow-step flow-psi">Ψ 分流</div><div class="flow-arrow">→</div>
+        <div class="flow-step" style="background:rgba(0,212,255,0.08);color:var(--accent-psi);border:1px dashed rgba(0,212,255,0.3);">基底信息</div><div class="flow-arrow">→</div>
+        <div class="flow-step flow-delta">Δ 轻扰动</div><div class="flow-arrow">→</div>
+        <div class="flow-step flow-output">明文输出</div>
+      </div>
+      <div class="flow-diagram" style="margin-top:-8px;">
+        <div style="width:63px;"></div><div class="flow-arrow">↓</div>
+        <div class="flow-step" style="background:rgba(255,107,53,0.08);color:var(--accent-delta);border:1px dashed rgba(255,107,53,0.3);">核心隐私</div><div class="flow-arrow">→</div>
+        <div class="flow-step flow-tee">TEE 飞地</div><div class="flow-arrow">→</div>
+        <div class="flow-step flow-delta">Δ 强扰动</div><div class="flow-arrow">→</div>
+        <div class="flow-step flow-output">安全输出</div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="col">
+        <div class="card">
+          <div class="card-title"><div class="dot" style="background:var(--accent-hybrid)"></div>输入与参数</div>
+          <div class="input-group">
+            <textarea id="hybrid-input" rows="4">患者李四，女，62岁，住院号20240315001，银行卡号6222021234567890123。胸部CT示：右肺上叶见斑片状高密度影，核酸检测阳性。处方：阿兹夫定片5mg每日一次。</textarea>
+          </div>
+          <div class="row">
+            <div class="col"><div class="input-group"><label>Ψ 阈值 θ</label><input type="number" id="hybrid-theta" value="0.5" step="0.05" min="0" max="1"></div></div>
+            <div class="col"><div class="input-group"><label>Δ 预算 ε</label><input type="number" id="hybrid-epsilon" value="1.0" step="0.1" min="0.1"></div></div>
+            <div class="col"><div class="input-group"><label>κ 耦合系数</label><input type="number" id="hybrid-kappa" value="0.3" step="0.05" min="0" max="1"></div></div>
+          </div>
+          <button class="btn btn-primary" onclick="runHybridProcess()">Ψ-Δ-TEE 处理</button>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card">
+          <div class="card-title"><div class="dot" style="background:var(--accent-hybrid)"></div>处理结果</div>
+          <div class="stats-grid" id="hybrid-stats">
+            <div class="stat-card"><div class="stat-value" style="color:var(--accent-kappa)" id="hybrid-kappa-val">-</div><div class="stat-label">κ 耦合系数</div></div>
+            <div class="stat-card"><div class="stat-value" style="color:var(--accent-sigma)" id="hybrid-sigma-val">-</div><div class="stat-label">Σ 自指完整性</div></div>
+            <div class="stat-card"><div class="stat-value" style="color:var(--accent-hybrid)" id="hybrid-eta-val">-</div><div class="stat-label">η 能效比</div></div>
+            <div class="stat-card"><div class="stat-value" style="color:var(--text-primary)" id="hybrid-time-val">-</div><div class="stat-label">总耗时(ms)</div></div>
+          </div>
+          <div class="input-group">
+            <label>最终输出</label>
+            <div class="result-box" id="hybrid-output" style="border-color:rgba(16,185,129,0.3);">等待处理...</div>
+          </div>
+          <div class="input-group">
+            <label>数据流路径</label>
+            <div id="hybrid-flow" class="result-box" style="max-height:120px;">等待处理...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 能效对比页面 -->
+  <div id="page-benchmark" class="page">
+    <div class="page-title">⚡ 能效对比实验</div>
+    <div class="page-subtitle">可证伪实验：FHE vs Ψ-Δ-TEE混合架构（医疗数据诊断场景）</div>
+
+    <div class="card">
+      <div class="card-title"><div class="dot" style="background:var(--warning)"></div>实验配置</div>
+      <div class="row">
+        <div class="col"><div class="input-group"><label>Ψ 阈值 θ</label><input type="number" id="bench-theta" value="0.5" step="0.05"></div></div>
+        <div class="col"><div class="input-group"><label>Δ 预算 ε</label><input type="number" id="bench-epsilon" value="1.0" step="0.1"></div></div>
+      </div>
+      <button class="btn btn-primary" onclick="runBenchmark()" id="bench-btn">运行对比实验</button>
+      <span id="bench-status" style="margin-left:12px;font-size:12px;color:var(--text-muted);"></span>
+    </div>
+
+    <div id="bench-results" style="display:none;">
+      <div class="card">
+        <div class="card-title"><div class="dot" style="background:var(--warning)"></div>对比结果</div>
+        <table class="compare-table">
+          <thead><tr><th>维度</th><th>A组 - 纯FHE</th><th>B组 - Ψ-Δ-TEE</th><th>对比</th></tr></thead>
+          <tbody>
+            <tr><td>平均耗时</td><td id="bench-fhe-time">-</td><td id="bench-hybrid-time">-</td><td id="bench-time-cmp">-</td></tr>
+            <tr><td>平均能耗</td><td id="bench-fhe-energy">-</td><td id="bench-hybrid-energy">-</td><td id="bench-energy-cmp">-</td></tr>
+            <tr><td>泄露风险</td><td>-</td><td id="bench-leak">-</td><td id="bench-leak-cmp">-</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><div class="dot" style="background:var(--warning)"></div>可证伪性检验</div>
+        <table class="compare-table">
+          <thead><tr><th>预言</th><th>预期</th><th>实际</th><th>通过</th></tr></thead>
+          <tbody id="bench-falsifiability"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><div class="dot" style="background:var(--warning)"></div>边界动力学历史</div>
+        <div class="chart-container"><canvas id="bench-chart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 边界监控页面 -->
+  <div id="page-boundary" class="page">
+    <div class="page-title"><span style="color:var(--accent-sigma)">◎</span> 边界动力学监控</div>
+    <div class="page-subtitle">实时监控κ(t)边界耦合系数、Σ(t)自指完整性、η能效比</div>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-value" style="color:var(--accent-kappa)" id="bd-kappa">0.500</div>
+        <div class="stat-label">κ 边界耦合系数</div>
+        <div class="progress-bar" style="margin-top:8px;"><div class="progress-fill" id="bd-kappa-bar" style="width:50%;background:var(--accent-kappa);"></div></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" style="color:var(--accent-sigma)" id="bd-sigma">1.000</div>
+        <div class="stat-label">Σ 自指完整性</div>
+        <div class="progress-bar" style="margin-top:8px;"><div class="progress-fill" id="bd-sigma-bar" style="width:100%;background:var(--accent-sigma);"></div></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" style="color:var(--accent-hybrid)" id="bd-eta">0.500</div>
+        <div class="stat-label">η 能效比</div>
+        <div class="progress-bar" style="margin-top:8px;"><div class="progress-fill" id="bd-eta-bar" style="width:50%;background:var(--accent-hybrid);"></div></div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="col">
+        <div class="card">
+          <div class="card-title"><div class="dot" style="background:var(--accent-sigma)"></div>κ(t) 耦合系数趋势</div>
+          <div class="chart-container"><canvas id="chart-kappa"></canvas></div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card">
+          <div class="card-title"><div class="dot" style="background:var(--accent-sigma)"></div>Σ(t) 自指完整性趋势</div>
+          <div class="chart-container"><canvas id="chart-sigma"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><div class="dot" style="background:var(--accent-sigma)"></div>ICE复合体状态</div>
+      <div class="stats-grid" id="ice-stats">
+        <div class="stat-card"><div class="stat-value" style="color:var(--accent-psi)" id="ice-info">0.500</div><div class="stat-label">I 信息维度</div></div>
+        <div class="stat-card"><div class="stat-value" style="color:var(--accent-sigma)" id="ice-consciousness">0.500</div><div class="stat-label">C 意识维度</div></div>
+        <div class="stat-card"><div class="stat-value" style="color:var(--accent-delta)" id="ice-energy">0.500</div><div class="stat-label">E 能量维度</div></div>
+        <div class="stat-card"><div class="stat-value" style="color:var(--accent-hybrid)" id="ice-total">0.500</div><div class="stat-label">总能量</div></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const API = '';
+let boundaryHistory = {kappa:[], sigma:[], eta:[]};
+
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  event.currentTarget.classList.add('active');
+  if (name === 'boundary') refreshBoundary();
+}
+
+async function apiCall(path, method='GET', body=null) {
+  const opts = {method, headers:{'Content-Type':'application/json'}};
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch(API + path, opts);
+  return res.json();
+}
+
+// Ψ 信息分流
+async function runPsiSplit() {
+  const text = document.getElementById('psi-input').value;
+  const theta = parseFloat(document.getElementById('psi-theta').value);
+  const r = await apiCall('/api/v1/psi/split', 'POST', {text, theta});
+  if (r.status === 'ok') {
+    const d = r.data;
+    document.getElementById('psi-substrate').textContent = d.substrate || '(无基底信息)';
+    document.getElementById('psi-core').textContent = d.core_privacy || '(无核心隐私)';
+    document.getElementById('psi-sub-ratio').textContent = (d.substrate_ratio*100).toFixed(1)+'%';
+    document.getElementById('psi-core-ratio').textContent = (d.core_ratio*100).toFixed(1)+'%';
+    document.getElementById('psi-time').textContent = d.split_time_ms.toFixed(2);
+    const matches = d.matches.map(m => `[${m.category}] ${m.value} (敏感度:${m.sensitivity})`).join('\n');
+    document.getElementById('psi-matches').textContent = matches || '(无匹配)';
+  } else {
+    alert('错误: ' + r.message);
+  }
+}
+
+// Δ 动态扰动
+async function runDeltaPerturb() {
+  const data = document.getElementById('delta-input').value;
+  const data_type = document.getElementById('delta-type').value;
+  const noise_type = document.getElementById('delta-noise').value;
+  const epsilon = parseFloat(document.getElementById('delta-epsilon').value);
+  const kappa = parseFloat(document.getElementById('delta-kappa').value);
+  const r = await apiCall('/api/v1/delta/perturb', 'POST', {data, data_type, epsilon, kappa, noise_type});
+  if (r.status === 'ok') {
+    const d = r.data;
+    document.getElementById('delta-original').textContent = d.original;
+    document.getElementById('delta-perturbed').textContent = typeof d.perturbed === 'object' ? JSON.stringify(d.perturbed, null, 2) : d.perturbed;
+    document.getElementById('delta-noise-level').textContent = d.noise_level.toFixed(4);
+    document.getElementById('delta-scale').textContent = d.noise_scale.toFixed(4);
+    document.getElementById('delta-budget-left').textContent = d.budget_remaining.toFixed(2);
+    const budgetRatio = d.budget_status ? (d.budget_status.consumption_ratio * 100) : 0;
+    document.getElementById('delta-budget-fill').style.width = budgetRatio + '%';
+  } else {
+    alert('错误: ' + r.message);
+  }
+}
+
+// TEE 执行
+async function runTEEExecute() {
+  const inputText = document.getElementById('tee-input').value;
+  const computation = document.getElementById('tee-computation').value;
+  let data;
+  try { data = JSON.parse(inputText); } catch(e) { data = {text: inputText}; }
+  const r = await apiCall('/api/v1/tee/execute', 'POST', {data, computation});
+  if (r.status === 'ok') {
+    const d = r.data;
+    document.getElementById('tee-result').textContent = JSON.stringify(d.result, null, 2);
+    document.getElementById('tee-attestation').textContent = JSON.stringify(d.attestation, null, 2);
+    if (d.attestation && d.attestation.status === 'valid') {
+      document.getElementById('tee-attestation').style.borderColor = 'rgba(34,197,94,0.4)';
+    }
+  } else {
+    alert('错误: ' + r.message);
+  }
+}
+
+// 混合架构处理
+async function runHybridProcess() {
+  const text = document.getElementById('hybrid-input').value;
+  const theta = parseFloat(document.getElementById('hybrid-theta').value);
+  const epsilon = parseFloat(document.getElementById('hybrid-epsilon').value);
+  const kappa = parseFloat(document.getElementById('hybrid-kappa').value);
+  const r = await apiCall('/api/v1/hybrid/process', 'POST', {text, theta, epsilon, kappa});
+  if (r.status === 'ok') {
+    const d = r.data;
+    document.getElementById('hybrid-output').textContent = d.final_output;
+    document.getElementById('hybrid-kappa-val').textContent = d.boundary.kappa.toFixed(4);
+    document.getElementById('hybrid-sigma-val').textContent = d.boundary.sigma.toFixed(4);
+    document.getElementById('hybrid-eta-val').textContent = d.boundary.eta.toFixed(4);
+    document.getElementById('hybrid-time-val').textContent = d.total_time_ms.toFixed(2);
+    document.getElementById('hybrid-flow').textContent = d.data_flow.join('\n → ');
+    // Update boundary history
+    boundaryHistory.kappa.push(d.boundary.kappa);
+    boundaryHistory.sigma.push(d.boundary.sigma);
+    boundaryHistory.eta.push(d.boundary.eta);
+  } else {
+    alert('错误: ' + r.message);
+  }
+}
+
+// 能效对比实验
+async function runBenchmark() {
+  const theta = parseFloat(document.getElementById('bench-theta').value);
+  const epsilon = parseFloat(document.getElementById('bench-epsilon').value);
+  document.getElementById('bench-btn').disabled = true;
+  document.getElementById('bench-status').textContent = '实验运行中...';
+  try {
+    const r = await apiCall('/api/v1/benchmark/run', 'POST', {theta, epsilon});
+    if (r.status === 'ok') {
+      const d = r.data;
+      document.getElementById('bench-results').style.display = 'block';
+      const fhe = d.group_a_fhe;
+      const hybrid = d.group_b_hybrid;
+      const cmp = d.comparison;
+      const fals = d.falsifiability;
+      document.getElementById('bench-fhe-time').textContent = fhe.avg_compute_time_ms.toFixed(2) + ' ms';
+      document.getElementById('bench-hybrid-time').textContent = hybrid.avg_compute_time_ms.toFixed(2) + ' ms';
+      document.getElementById('bench-time-cmp').innerHTML = `<span style="color:var(--success);font-weight:600">${cmp.throughput_improvement}</span>`;
+      document.getElementById('bench-fhe-energy').textContent = fhe.avg_energy_cost.toFixed(4);
+      document.getElementById('bench-hybrid-energy').textContent = hybrid.avg_energy_cost.toFixed(4);
+      document.getElementById('bench-energy-cmp').innerHTML = `<span style="color:var(--success);font-weight:600">${cmp.energy_saving}</span>`;
+      document.getElementById('bench-leak').textContent = cmp.leak_risk_estimate;
+      document.getElementById('bench-leak-cmp').textContent = fals.leak_pass ? '✓ 通过' : '✗ 未通过';
+      // Falsifiability table
+      const falsBody = document.getElementById('bench-falsifiability');
+      falsBody.innerHTML = '';
+      const predictions = [
+        {name:'吞吐量提升', expected: fals.prediction_throughput, actual: fals.actual_throughput, pass: fals.throughput_pass},
+        {name:'能耗降低', expected: fals.prediction_energy, actual: fals.actual_energy, pass: fals.energy_pass},
+        {name:'泄露风险', expected: fals.prediction_leak, actual: fals.actual_leak, pass: fals.leak_pass},
+      ];
+      predictions.forEach(p => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${p.name}</td><td>${p.expected}</td><td>${p.actual}</td><td style="color:${p.pass?'var(--success)':'var(--error)'};font-weight:600">${p.pass?'✓ 通过':'✗ 未通过'}</td>`;
+        falsBody.appendChild(tr);
+      });
+    } else {
+      alert('错误: ' + r.message);
+    }
+  } finally {
+    document.getElementById('bench-btn').disabled = false;
+    document.getElementById('bench-status').textContent = '';
+  }
+}
+
+// 边界监控
+async function refreshBoundary() {
+  const r = await apiCall('/api/v1/boundary/status');
+  if (r.status === 'ok') {
+    const d = r.data;
+    document.getElementById('bd-kappa').textContent = d.kappa.toFixed(4);
+    document.getElementById('bd-sigma').textContent = d.sigma.toFixed(4);
+    document.getElementById('bd-eta').textContent = d.eta.toFixed(4);
+    document.getElementById('bd-kappa-bar').style.width = (d.kappa*100)+'%';
+    document.getElementById('bd-sigma-bar').style.width = (d.sigma*100)+'%';
+    document.getElementById('bd-eta-bar').style.width = Math.min(100, d.eta*100)+'%';
+    if (d.ice) {
+      document.getElementById('ice-info').textContent = d.ice.information.toFixed(3);
+      document.getElementById('ice-consciousness').textContent = d.ice.consciousness.toFixed(3);
+      document.getElementById('ice-energy').textContent = d.ice.energy.toFixed(3);
+      document.getElementById('ice-total').textContent = d.ice.total_energy.toFixed(3);
+    }
+  }
+  // History chart
+  const hr = await apiCall('/api/v1/boundary/history?limit=50');
+  if (hr.status === 'ok' && hr.data.length > 0) {
+    drawBoundaryChart('chart-kappa', hr.data.map((h,i)=>[i,h.kappa]), 'κ', '#f59e0b');
+    drawBoundaryChart('chart-sigma', hr.data.map((h,i)=>[i,h.sigma]), 'Σ', '#ec4899');
+  }
+}
+
+function drawBoundaryChart(canvasId, data, label, color) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.parentElement.offsetWidth;
+  const h = 240;
+  canvas.width = w;
+  canvas.height = h;
+  ctx.clearRect(0, 0, w, h);
+  if (data.length < 2) return;
+  const pad = {t:20, r:20, b:30, l:40};
+  const cw = w - pad.l - pad.r;
+  const ch = h - pad.t - pad.b;
+  // Grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.t + ch * i / 4;
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w-pad.r, y); ctx.stroke();
+    ctx.fillStyle = '#64748b'; ctx.font = '10px sans-serif';
+    ctx.fillText((1 - i/4).toFixed(1), 5, y+4);
+  }
+  // Line
+  ctx.beginPath();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  data.forEach((p, i) => {
+    const x = pad.l + (i / (data.length - 1)) * cw;
+    const y = pad.t + (1 - p[1]) * ch;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  // Fill
+  const lastX = pad.l + cw;
+  const lastY = pad.t + (1 - data[data.length-1][1]) * ch;
+  ctx.lineTo(lastX, pad.t + ch);
+  ctx.lineTo(pad.l, pad.t + ch);
+  ctx.closePath();
+  ctx.fillStyle = color.replace(')', ',0.08)').replace('rgb', 'rgba');
+  ctx.fill();
+  // Label
+  ctx.fillStyle = color;
+  ctx.font = 'bold 12px sans-serif';
+  ctx.fillText(label + ' = ' + data[data.length-1][1].toFixed(4), pad.l + 10, pad.t + 16);
+}
+
+// Auto-refresh boundary
+setInterval(() => {
+  if (document.getElementById('page-boundary').classList.contains('active')) {
+    refreshBoundary();
+  }
+}, 5000);
+</script>
+</body>
+</html>
